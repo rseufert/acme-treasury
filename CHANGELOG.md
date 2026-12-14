@@ -18,6 +18,14 @@ repository.
 - **A table of the mocks each tagged version was tested against**, in the
   README under Tests, read from each release's own CI log.
 
+### Fixed
+
+- **The demo and the tests against the mocks failed with mock-sap 0.23.0.**
+  It reads an invoice's date from `IDDAT` `012`, as SAP does, and refuses the
+  `026` that `test/world.py` sent. Both now need mock-sap 0.23.0 or later: an
+  older one ignores `012` and takes every invoice as due the day it is posted.
+  The forecast itself has not changed.
+
 ## [0.4.1] - 2026-10-13
 
 ### Fixed

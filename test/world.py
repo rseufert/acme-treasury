@@ -53,7 +53,7 @@ def payable(sap, supplier, reference, gross, due, block=""):
 <E1EDK01 SEGMENT="1"><CURCY>EUR</CURCY><ZTERM>0001</ZTERM></E1EDK01>
 <E1EDKA1 SEGMENT="1"><PARVW>LF</PARVW><PARTN>%s</PARTN></E1EDKA1>
 <E1EDK02 SEGMENT="1"><QUALF>009</QUALF><BELNR>%s</BELNR></E1EDK02>
-<E1EDK03 SEGMENT="1"><IDDAT>026</IDDAT><DATUM>%s</DATUM></E1EDK03>
+<E1EDK03 SEGMENT="1"><IDDAT>012</IDDAT><DATUM>%s</DATUM></E1EDK03>
 <E1EDS01 SEGMENT="1"><SUMID>010</SUMID><SUMME>%s</SUMME></E1EDS01>
 </IDOC></INVOIC02>""" % (supplier, reference, due.replace("-", ""), gross),
         "application/xml"))["APPLIED"][0]
