@@ -117,6 +117,44 @@ end
     @test closing(f) == [98_800_00]
 end
 
+@testset "a payment the bank lists as returned is owed again, not refused" begin
+    # What mock-bank says once the money is back: the status itself is `returned`.
+    back = BankPayment(reference = "INV-1", amount = 120_000, currency = "EUR", status = "returned",
+                       reason = "AC04", settles = MON - Day(5), booked = true,
+                       returndue = MON - Day(2), returned = true)
+    f = forecast(snap(items = [payable("INV-1", 120_000, MON - Day(5); reopened = true)],
+                      payments = [back]), Scenario(days = 1))
+    @test closing(f) == [98_800_00]
+    @test isempty(f.asides)
+    @test [(x.source, x.note) for x in f.flows] == [(:payable, "returned once, owed again")]
+end
+
+@testset "a payment that is back is owed again before SAP has heard of it" begin
+    back(day) = BankPayment(reference = "INV-1", amount = 120_000, currency = "EUR", status = "returned",
+                            settles = MON - Day(5), booked = true, returndue = day, returned = true)
+    item = payable("INV-1", 120_000, MON - Day(5))
+    settled(day) = OpenItem(; (k => getfield(item, k) for k in fieldnames(OpenItem))..., cleared = day)
+    claimed = OpenItem(; (k => getfield(item, k) for k in fieldnames(OpenItem))...,
+                       run = "R1", rundate = MON - Day(5))
+    friday = MON - Day(3)
+    # Back on Friday: this morning SAP reads Friday's statement, and today's run pays it.
+    f = forecast(snap(cleared = [settled(MON - Day(5))], payments = [back(friday)]), Scenario(days = 2))
+    @test closing(f) == [98_800_00, 98_800_00]
+    # Back today, with the run or the settlement still in SAP: tomorrow's run pays it.
+    for s in (snap(cleared = [settled(MON - Day(5))], payments = [back(MON)]),
+              snap(items = [claimed], payments = [back(MON)]))
+        @test closing(forecast(s, Scenario(days = 2))) == [100_000_00, 98_800_00]
+    end
+    # Settled since it came back, by something that is not this payment: owed no more.
+    f = forecast(snap(cleared = [settled(MON)], payments = [back(friday)]), Scenario(days = 2))
+    @test closing(f) == [100_000_00, 100_000_00]
+    # And paid again since, which is the payment that settled it.
+    again = BankPayment(reference = "INV-1", amount = 120_000, currency = "EUR", status = "accepted",
+                        settles = MON, booked = true)
+    f = forecast(snap(cleared = [settled(MON)], payments = [again, back(friday)]), Scenario(days = 2))
+    @test closing(f) == [100_000_00, 100_000_00]
+end
+
 @testset "a receivable arrives on its due date, and an overdue one is not forecast" begin
     items = [receivable("0100000010", 250_000, MON + Day(3)), receivable("0100000001", 999_000, MON - Day(30))]
     f = forecast(snap(; items), Scenario(days = 5))

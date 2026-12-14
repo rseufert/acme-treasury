@@ -142,6 +142,36 @@ else
             end
         end
 
+        @testset "the morning after a return, the invoice is forecast again" begin
+            withmocks() do sap, bank
+                world(sap, bank, "reset")
+                world(sap, bank, "payable", GLOBEX, "INV-A", "1200.00", "2026-10-05")
+                bankpatch(bank, "/_mock/accounts/ACME",
+                          Dict("behaviour" => "return-later", "parameters" => Dict("days" => 1)))
+                # Paid on Monday, back on Tuesday, and paid again on Wednesday.
+                world(sap, bank, "morning")
+                night(sap, bank)
+                tuesday = look(sap, bank; days = 2)         # SAP has the item in Monday's run
+                world(sap, bank, "statements")
+                settled = look(sap, bank; days = 2)         # and now as settled by it
+                world(sap, bank, "run")
+                night(sap, bank)
+                wednesday = look(sap, bank; days = 1)       # still: Tuesday's statement is unread
+                world(sap, bank, "statements")
+                heard = look(sap, bank; days = 1)           # and now as open again
+                world(sap, bank, "run")
+                night(sap, bank)
+                for f in (tuesday, settled, wednesday, heard)
+                    @test [x.source for x in f.flows] == [:payable]
+                    @test !any(a -> a.reason == :rejected, f.asides)
+                    rows = compared(f, statements(bank))
+                    @test length(rows) == length(f.days)
+                    @test all(row -> row[2] == row[3], rows)
+                end
+                @test [d.closing for d in tuesday.days] == [125_000_00, 123_800_00]
+            end
+        end
+
         @testset "what Monday cannot know: the supplier's account is closed" begin
             withmocks() do sap, bank
                 world(sap, bank, "reset")

@@ -83,18 +83,25 @@ fits two items, SAP's own word decides, and each payment is one item's: an
 item a statement has already settled takes the payment that settled it, then
 an item a payment run has claimed, and only then an item that is merely open.
 """
-function paymentsfor(snap::Snapshot)::Dict{String,BankPayment}
+paymentsfor(snap::Snapshot) = matched(snap).open
+
+"`paymentsfor`, and apart from it the same for the items SAP has settled, each with its payment."
+function matched(snap::Snapshot)
     free = trues(length(snap.payments))
-    found = Dict{String,BankPayment}()
+    found, settled = Dict{String,BankPayment}(), Tuple{OpenItem,BankPayment}[]
     rank(item) = item.cleared !== nothing ? 0 : item.run != "" ? 1 : 2
     for item in sort(vcat(snap.cleared, snap.items); by = rank)
         (item.kind == :payable && item.reference != "") || continue
         k = findfirst(k -> free[k] && couldbe(snap.payments[k], item), eachindex(snap.payments))
         k === nothing && continue
         free[k] = false
-        item.cleared === nothing && (found[item.document] = snap.payments[k])
+        if item.cleared === nothing
+            found[item.document] = snap.payments[k]
+        else
+            push!(settled, (item, snap.payments[k]))
+        end
     end
-    found
+    (open = found, settled = settled)
 end
 paymentfor(snap::Snapshot, item::OpenItem) = get(paymentsfor(snap), item.document, nothing)
 
@@ -108,6 +115,23 @@ inpayment(item::OpenItem) = item.kind == :payable && item.run != ""
 
 "The bank has it and has not sent it back: in the balance already, or on its way out."
 atbank(payment) = payment !== nothing && payment.status == "accepted" && !payment.returned
+
+"""
+The day the run pays again what came back on the day `back`: SAP hears of it
+from that day's statement, so it is the first run after it.
+"""
+owedagain(snap::Snapshot, back::Date) =
+    runday(snap, addbusinessdays(snap.calendar, onorafter(snap.calendar, back), 1))
+owedagain(snap::Snapshot, p::BankPayment) = owedagain(snap, something(p.returndue, snap.today))
+
+"""
+Whether SAP has yet to hear that this payment came back: its item is settled,
+or a run still has it, and only the statement with the return changes that.
+One settled after the return was settled by something else.
+"""
+unheard(p::BankPayment, item::OpenItem) = p.returned &&
+    (item.cleared === nothing ? item.run != "" || !item.reopened :
+     item.cleared <= something(p.returndue, item.cleared))
 
 """
     forecast(snapshot, scenario = Scenario())
@@ -133,7 +157,9 @@ What it holds to, each of which is a way a cash forecast is quietly wrong:
 - **A payment the bank refused will be refused again.** Its item stays open in
   SAP and every run reselects it; it is listed with the bank's reason.
 - **A payment that will come back comes back, and is owed again:** the credit
-  on the day of the return, and the payment once more on the next run.
+  on the day of the return, and the payment once more on the next run. Once it
+  is back the bank lists it as `returned`, which is not a refusal, and SAP
+  still has it as paid until it reads that day's statement: it is owed all the same.
 - **After the cutoff, today's run settles tomorrow, and so does every later
   one:** the runs the forecast has not seen are assumed to keep today's hour.
 - **A credit the bank already holds replaces the receivable it names,** when
@@ -173,7 +199,7 @@ function project(snap::Snapshot, scenario::Scenario, planned::Dict{String,Date},
         elseif p.returndue !== nothing && !p.returned
             back = onorafter(cal, max(p.returndue, snap.today))
             push!(flows, Flow(back, p.amount, :return, p.reference, "", "a settled payment coming back"))
-            push!(flows, Flow(runday(snap, addbusinessdays(cal, back, 1)), -p.amount, :payable,
+            push!(flows, Flow(owedagain(snap, back), -p.amount, :payable,
                               p.reference, "", "owed again after the return"))
         end
     end
@@ -184,7 +210,12 @@ function project(snap::Snapshot, scenario::Scenario, planned::Dict{String,Date},
                           "", c.payer, first(c.text, 60)))
     end
     quoted = squeeze(join((c.text for c in snap.credits), " "))
-    owned = paymentsfor(snap)
+    owned, settled = matched(snap)
+    for (item, payment) in settled
+        (ours(item.currency) && unheard(payment, item)) || continue
+        push!(flows, Flow(owedagain(snap, payment), -item.amount, :payable, item.reference,
+                          item.party, "came back, and SAP has not heard: owed again"))
+    end
 
     for item in snap.items
         amount = item.kind == :payable ? -item.amount : item.amount
@@ -199,6 +230,9 @@ function project(snap::Snapshot, scenario::Scenario, planned::Dict{String,Date},
                 aside(:blocked, "payment block $(item.block)")
             elseif atbank(payment)
                 continue    # at the bank already: in the balance, or a flow above
+            elseif payment !== nothing && unheard(payment, item)
+                push!(flows, Flow(owedagain(snap, payment), amount, :payable, item.reference,
+                                  item.party, "came back, and SAP has not heard: owed again"))
             elseif inpayment(item) && payment === nothing
                 # Claimed by a run the bank has nothing from yet: it is on its
                 # way, on the run's day, and is not a run's to select again.
@@ -206,7 +240,7 @@ function project(snap::Snapshot, scenario::Scenario, planned::Dict{String,Date},
                 push!(flows, Flow(day, amount, :payable, item.reference, item.party,
                                   "in payment run $(item.run)" *
                                   (item.rundate === nothing ? "" : " of $(item.rundate)")))
-            elseif payment !== nothing && payment.status != "accepted"
+            elseif payment !== nothing && payment.status == "rejected"
                 aside(:rejected, "the bank refused it" * (payment.reason == "" ? "" : ": $(payment.reason)"))
             elseif item.due === nothing
                 aside(:nodue, "no due date")

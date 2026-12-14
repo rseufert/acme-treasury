@@ -26,7 +26,7 @@ Base.@kwdef struct BankPayment
     reference::String           # EndToEndId
     amount::Int
     currency::String
-    status::String              # accepted, rejected
+    status::String              # accepted, rejected, returned
     reason::String = ""
     settles::Union{Date,Nothing} = nothing
     booked::Bool = false
