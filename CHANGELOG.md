@@ -31,7 +31,8 @@ repository.
   `accepted` for a refusal. Only `rejected` is one now. And until SAP has read
   the statement with the return it has the invoice as paid, or as still in the
   first run: the forecast goes by the bank there, and pays it again on the
-  first run after the day it came back.
+  first run after the day it came back, and only once, in whatever order the
+  bank lists the two payments.
 
 ## [0.4.1] - 2026-10-13
 

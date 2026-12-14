@@ -171,7 +171,9 @@ Each of these is a way a cash forecast is quietly wrong.
 - **A payment that will come back comes back, and is owed again:** the credit
   on the day of the return, and the payment once more on the next run. Once it
   is back, SAP still has the invoice as paid until it reads that day's
-  statement, and the forecast goes by the bank.
+  statement, and the forecast goes by the bank. An invoice settled by hand on
+  the very day its payment came back is counted as owed too: SAP gives the day
+  of a clearing and not the hour, so nothing says which came first.
 - **A credit the bank already holds replaces the receivable it names**, when
   the payer's reference or note carries the accounting document number. A
   payer who quotes nothing is counted beside the receivable, because nothing

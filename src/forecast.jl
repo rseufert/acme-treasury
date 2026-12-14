@@ -82,23 +82,28 @@ currency, and was not at the bank before the item was posted. When that still
 fits two items, SAP's own word decides, and each payment is one item's: an
 item a statement has already settled takes the payment that settled it, then
 an item a payment run has claimed, and only then an item that is merely open.
+And when two payments fit one item, because the first came back or was refused
+and it was paid again, the item's is the one the bank still has, and otherwise
+the last it took in, in whatever order the bank lists them.
 """
 paymentsfor(snap::Snapshot) = matched(snap).open
 
 "`paymentsfor`, and apart from it the same for the items SAP has settled, each with its payment."
 function matched(snap::Snapshot)
-    free = trues(length(snap.payments))
+    payments = sort(snap.payments; lt = (p, q) -> atbank(p) != atbank(q) ? atbank(p) :
+                    something(p.received, Date(0)) > something(q.received, Date(0)))
+    free = trues(length(payments))
     found, settled = Dict{String,BankPayment}(), Tuple{OpenItem,BankPayment}[]
     rank(item) = item.cleared !== nothing ? 0 : item.run != "" ? 1 : 2
     for item in sort(vcat(snap.cleared, snap.items); by = rank)
         (item.kind == :payable && item.reference != "") || continue
-        k = findfirst(k -> free[k] && couldbe(snap.payments[k], item), eachindex(snap.payments))
+        k = findfirst(k -> free[k] && couldbe(payments[k], item), eachindex(payments))
         k === nothing && continue
         free[k] = false
         if item.cleared === nothing
-            found[item.document] = snap.payments[k]
+            found[item.document] = payments[k]
         else
-            push!(settled, (item, snap.payments[k]))
+            push!(settled, (item, payments[k]))
         end
     end
     (open = found, settled = settled)
@@ -232,7 +237,9 @@ function project(snap::Snapshot, scenario::Scenario, planned::Dict{String,Date},
                 continue    # at the bank already: in the balance, or a flow above
             elseif payment !== nothing && unheard(payment, item)
                 push!(flows, Flow(owedagain(snap, payment), amount, :payable, item.reference,
-                                  item.party, "came back, and SAP has not heard: owed again"))
+                                  item.party, item.reopened ?
+                                  "returned once, and in payment run $(item.run) again" :
+                                  "came back, and SAP has not heard: owed again"))
             elseif inpayment(item) && payment === nothing
                 # Claimed by a run the bank has nothing from yet: it is on its
                 # way, on the run's day, and is not a run's to select again.
