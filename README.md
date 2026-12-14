@@ -494,6 +494,12 @@ script did itself.
 | Early-payment discounts, late-payment penalties, supplier priority | The schedule costs lateness by amount and days alone; it reads no terms that price a late day and no mark on a supplier who should not be kept waiting |
 | Clearing customer items in SAP | Nothing in the chain does it yet, so a paid receivable stays open there and is recognised by the credit that names it |
 
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what a pull request needs and
+how changes are merged, and [SECURITY.md](SECURITY.md) how to report a vulnerability
+privately.
+
 ## See also
 
 [mock-sap](https://github.com/rseufert/mock-sap),
