@@ -194,10 +194,8 @@ end
         "ClearingDate" => nothing, "PaymentBlockingReason" => "", "ClearingIsReversed" => false)
     amounts(kind, party, rows...) = [i.amount for i in AcmeTreasury.asitems(Dict(), rows, kind, party)]
     @test amounts(:receivable, "Customer", line("S", "900.00"), line("H", "500.00")) == [900_00, -500_00]
-    @test amounts(:payable, "Supplier", line("H", "900.00"), line("S", "500.00")) == [900_00, -500_00]
-    # A credit memo is not held back to save cash, and is paid out with the run.
-    f = forecast(snap(items = [payable("CM-1", -300_00, MON)]), Scenario(days = 1))
-    @test closing(f) == [100_300_00]
+    # A supplier's is paid out by the run as it stands, and so is forecast (mock-acme#95).
+    @test amounts(:payable, "Supplier", line("H", "900.00"), line("S", "500.00")) == [900_00, 500_00]
 end
 
 @testset "the bank's day of a time it gives in UTC" begin

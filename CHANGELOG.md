@@ -37,8 +37,10 @@ repository.
   ([#41](https://github.com/rseufert/acme-treasury/issues/41)). A customer's
   credit of 500.00 beside an invoice of 900.00 came to 1,400.00 coming in,
   where 400.00 is right. SAP gives the amount without its sign, and the
-  forecast now reads `DebitCreditCode` for it, for customers and suppliers
-  alike. A supplier's credit memo is never held back by a plan.
+  forecast now reads `DebitCreditCode` for it. A supplier's credit memo is
+  still forecast as paid out, because mock-acme's payment run pays it as one
+  more invoice
+  ([mock-acme#95](https://github.com/rseufert/mock-acme/issues/95)).
 - **With the bank ahead of UTC, a payment could be counted twice**
   ([#40](https://github.com/rseufert/acme-treasury/issues/40)). The day the
   bank received a file was read as the UTC day, the day before in Sydney, so

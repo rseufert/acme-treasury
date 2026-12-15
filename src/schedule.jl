@@ -105,9 +105,7 @@ function planpayments(snap::Snapshot, scenario::Scenario = Scenario())::Plan
     end
 
     all(>=(scenario.floor), Iterators.flatten(closings(nothing_held))) && return plan(Hold[], nothing_held)
-    # A credit memo brings money in, so holding it back never helps a day.
-    movable = [(item, findfirst(==(day), days)) for (item, day) in payables
-               if day <= last(days) && item.amount > 0]
+    movable = [(item, findfirst(==(day), days)) for (item, day) in payables if day <= last(days)]
     isempty(movable) && return plan(Hold[], nothing_held)
 
     # With everything held to the last day, every day closes as high as any

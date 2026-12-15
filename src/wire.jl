@@ -81,15 +81,18 @@ dockey(row) = (row["CompanyCode"], row["FiscalYear"], row["AccountingDocument"])
 supplierinvoices(sap::String) = Dict(dockey(row) => row for row in odata(sap, INVOICES))
 
 """
-An item's amount, as owed the usual way: a supplier's line is owed to them when
-it is a credit (`H`), and a customer's to us when it is a debit (`S`). A credit
-memo is the other way round and is negative, so it is money moving the other
-way and not one more invoice (#41). SAP gives the amount without its sign.
+An item's amount, as owed the usual way. SAP gives it without its sign. A
+customer's line is owed to us when it is a debit (`S`); a credit (`H`) is a
+credit memo, negative, so it is money going out and not one more invoice (#41).
+
+A supplier's credit memo stays as it was, an amount to pay: mock-acme's payment
+run pays every open supplier line that is due, a credit included, and the
+forecast is of what the system does (mock-acme#95). Read with its sign it would
+be money coming in that no run brings.
 """
 function signed(row, kind::Symbol)::Int
     amount = abs(cents(row["AmountInTransactionCurrency"]))
-    against = kind == :payable ? "S" : "H"
-    something(get(row, "DebitCreditCode", ""), "") == against ? -amount : amount
+    kind == :receivable && something(get(row, "DebitCreditCode", ""), "") == "H" ? -amount : amount
 end
 
 function asitems(invoices::Dict, rows, kind::Symbol, party::String)::Vector{OpenItem}
