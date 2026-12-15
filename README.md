@@ -375,7 +375,8 @@ mocks.
 
 They need a Python with both mocks and mock-acme installed, as in the quick
 start: `MOCK_PYTHON`, or `python3`.
-Without one they are skipped with a warning and the unit tests still run.
+Without one they are skipped with a warning and the unit tests still run,
+except where `CI` is set: there a missing mock fails the run.
 
 CI installs the mocks as published on PyPI, unpinned, so a release of theirs
 can break the forecast with nothing pushed here. The suite therefore runs on

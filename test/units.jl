@@ -186,6 +186,29 @@ end
     @test closing(f) == [100_000_00, 100_000_00]
 end
 
+@testset "SAP's line, read the way it is owed" begin
+    line(code, amount) = Dict("CompanyCode" => "1710", "FiscalYear" => "2026",
+        "AccountingDocument" => "0100000001", "Customer" => "1000006", "Supplier" => "1000013",
+        "AmountInTransactionCurrency" => amount, "DebitCreditCode" => code,
+        "TransactionCurrency" => "EUR", "NetDueDate" => nothing, "PostingDate" => nothing,
+        "ClearingDate" => nothing, "PaymentBlockingReason" => "", "ClearingIsReversed" => false)
+    amounts(kind, party, rows...) = [i.amount for i in AcmeTreasury.asitems(Dict(), rows, kind, party)]
+    @test amounts(:receivable, "Customer", line("S", "900.00"), line("H", "500.00")) == [900_00, -500_00]
+    @test amounts(:payable, "Supplier", line("H", "900.00"), line("S", "500.00")) == [900_00, -500_00]
+    # A credit memo is not held back to save cash, and is paid out with the run.
+    f = forecast(snap(items = [payable("CM-1", -300_00, MON)]), Scenario(days = 1))
+    @test closing(f) == [100_300_00]
+end
+
+@testset "the bank's day of a time it gives in UTC" begin
+    @test AcmeTreasury.utcoffset("2026-10-05T09:00:00+11:00") == Minute(660)
+    @test AcmeTreasury.utcoffset("2026-10-05T09:00:00-04:30") == Minute(-270)
+    @test AcmeTreasury.utcoffset("2026-10-05T09:00:00Z") == Minute(0)
+    @test AcmeTreasury.bankday("2026-10-04T22:00:00Z", Minute(660)) == MON
+    @test AcmeTreasury.bankday("2026-10-05T02:00:00Z", Minute(-270)) == MON - Day(1)
+    @test AcmeTreasury.bankday(nothing, Minute(0)) === nothing
+end
+
 @testset "a receivable arrives on its due date, and an overdue one is not forecast" begin
     items = [receivable("0100000010", 250_000, MON + Day(3)), receivable("0100000001", 999_000, MON - Day(30))]
     f = forecast(snap(; items), Scenario(days = 5))

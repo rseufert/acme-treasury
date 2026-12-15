@@ -33,6 +33,21 @@ repository.
   first run: the forecast goes by the bank there, and pays it again on the
   first run after the day it came back, and only once, in whatever order the
   bank lists the two payments.
+- **A credit memo was forecast as one more invoice**
+  ([#41](https://github.com/rseufert/acme-treasury/issues/41)). A customer's
+  credit of 500.00 beside an invoice of 900.00 came to 1,400.00 coming in,
+  where 400.00 is right. SAP gives the amount without its sign, and the
+  forecast now reads `DebitCreditCode` for it, for customers and suppliers
+  alike. A supplier's credit memo is never held back by a plan.
+- **With the bank ahead of UTC, a payment could be counted twice**
+  ([#40](https://github.com/rseufert/acme-treasury/issues/40)). The day the
+  bank received a file was read as the UTC day, the day before in Sydney, so
+  the payment looked older than its invoice and the invoice was taken as
+  still owed. It is the bank's own day now.
+- **CI passed when the mocks could not be imported**
+  ([#42](https://github.com/rseufert/acme-treasury/issues/42)): the tests that
+  need them were skipped with a warning. Where `CI` is set that is now an
+  error, so a broken release of a mock turns the weekly run red.
 
 ## [0.4.1] - 2026-10-13
 
