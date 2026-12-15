@@ -24,7 +24,15 @@ repository.
   It reads an invoice's date from `IDDAT` `012`, as SAP does, and refuses the
   `026` that `test/world.py` sent. Both now need mock-sap 0.23.0 or later: an
   older one ignores `012` and takes every invoice as due the day it is posted.
-  The forecast itself has not changed.
+- **The morning after a payment came back, the forecast left its invoice out**
+  ([#39](https://github.com/rseufert/acme-treasury/issues/39)), listed as
+  refused by the bank, though that day's run pays it again. mock-bank gives
+  such a payment the status `returned`, and the forecast took any status but
+  `accepted` for a refusal. Only `rejected` is one now. And until SAP has read
+  the statement with the return it has the invoice as paid, or as still in the
+  first run: the forecast goes by the bank there, and pays it again on the
+  first run after the day it came back, and only once, in whatever order the
+  bank lists the two payments.
 
 ## [0.4.1] - 2026-10-13
 
