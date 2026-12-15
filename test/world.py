@@ -66,14 +66,16 @@ def payable(sap, supplier, reference, gross, due, block=""):
 
 
 def receivable(sap, customer, amount, due):
-    """A customer line due on `due`, posted as an accounting document."""
+    """A customer line due on `due`, posted as an accounting document; a
+    credit memo when `amount` is below zero."""
+    against = amount[1:] if amount.startswith("-") else "-" + amount
     out = json.loads(SapSession(sap).write("POST", "/sap/bc/rfc/BAPI_ACC_DOCUMENT_POST", json.dumps({
         "DOCUMENTHEADER": {"COMP_CODE": "1710", "DOC_TYPE": "DR", "DOC_DATE": due, "PSTNG_DATE": due},
         "ACCOUNTRECEIVABLE": [{"ITEMNO_ACC": "1", "CUSTOMER": customer, "PMNTTRMS": "0001",
                                "BLINE_DATE": due, "ITEM_TEXT": "Invoice"}],
         "ACCOUNTGL": [{"ITEMNO_ACC": "2", "GL_ACCOUNT": "0000800000", "ITEM_TEXT": "Revenue"}],
         "CURRENCYAMOUNT": [{"ITEMNO_ACC": "1", "CURRENCY": "EUR", "AMT_DOCCUR": amount},
-                           {"ITEMNO_ACC": "2", "CURRENCY": "EUR", "AMT_DOCCUR": "-" + amount}],
+                           {"ITEMNO_ACC": "2", "CURRENCY": "EUR", "AMT_DOCCUR": against}],
     }), "application/json"))
     if out["RETURN"][0]["TYPE"] != "S":
         raise SystemExit("SAP refused the receivable: %s" % out["RETURN"])

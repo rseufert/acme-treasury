@@ -119,6 +119,27 @@ else
             end
         end
 
+        @testset "a bank ahead of UTC: a payment is the invoice's, not one more" begin
+            withmocks(timezone = "Australia/Sydney") do sap, bank
+                world(sap, bank, "reset")
+                world(sap, bank, "payable", GLOBEX, "INV-A", "1200.00", "2026-10-05")
+                world(sap, bank, "run")
+                f = look(sap, bank; days = 2)
+                @test f.position == 123_800_00
+                @test [d.closing for d in f.days] == [123_800_00, 123_800_00]
+            end
+        end
+
+        @testset "a customer's credit memo is money going out" begin
+            withmocks() do sap, bank
+                world(sap, bank, "reset")
+                world(sap, bank, "receivable", CUSTOMER, "900.00", "2026-10-06")
+                world(sap, bank, "receivable", CUSTOMER, "-500.00", "2026-10-06")
+                f = look(sap, bank; days = 2)
+                @test [d.closing for d in f.days] == [f.position, f.position + 400_00]
+            end
+        end
+
         @testset "a return is forecast once the bank knows of it" begin
             withmocks() do sap, bank
                 world(sap, bank, "reset")

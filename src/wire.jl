@@ -80,6 +80,21 @@ cleareditems(sap::String, since::Date)::Vector{OpenItem} =
 dockey(row) = (row["CompanyCode"], row["FiscalYear"], row["AccountingDocument"])
 supplierinvoices(sap::String) = Dict(dockey(row) => row for row in odata(sap, INVOICES))
 
+"""
+An item's amount, as owed the usual way. SAP gives it without its sign. A
+customer's line is owed to us when it is a debit (`S`); a credit (`H`) is a
+credit memo, negative, so it is money going out and not one more invoice (#41).
+
+A supplier's credit memo stays as it was, an amount to pay: mock-acme's payment
+run pays every open supplier line that is due, a credit included, and the
+forecast is of what the system does (mock-acme#95). Read with its sign it would
+be money coming in that no run brings.
+"""
+function signed(row, kind::Symbol)::Int
+    amount = abs(cents(row["AmountInTransactionCurrency"]))
+    kind == :receivable && something(get(row, "DebitCreditCode", ""), "") == "H" ? -amount : amount
+end
+
 function asitems(invoices::Dict, rows, kind::Symbol, party::String)::Vector{OpenItem}
     key = dockey
     invoice(row, field) = haskey(invoices, key(row)) ? invoices[key(row)][field] : ""
@@ -90,7 +105,7 @@ function asitems(invoices::Dict, rows, kind::Symbol, party::String)::Vector{Open
                 document = join(key(row), "/"),
                 number = row["AccountingDocument"],
                 party = row[party],
-                amount = abs(cents(row["AmountInTransactionCurrency"])),
+                amount = signed(row, kind),
                 currency = row["TransactionCurrency"],
                 due = sapdate(row["NetDueDate"]),
                 posted = sapdate(row["PostingDate"]),
@@ -145,8 +160,26 @@ end
 
 bankdate(raw) = raw === nothing ? nothing : Date(first(raw, 10))
 
+"""
+The bank's own day for a moment it gives in UTC, with a `Z`, as it gives the
+time it received a file. Ten characters of it are the day in London: in Sydney
+a file received at 09:00 on 5 October is `2026-10-04T22:00:00Z`, and a payment
+dated the day before its invoice is not that invoice's (#40). `offset` is how
+far the bank's clock is ahead of UTC.
+"""
+bankday(raw, offset::Period) = raw === nothing ? nothing :
+    Date(DateTime(first(raw, 19)) + offset)
+
+"How far ahead of UTC a time such as `2026-10-05T09:00:00+11:00` is."
+function utcoffset(text::AbstractString)::Minute
+    m = match(r"([+-])(\d\d):(\d\d)$", text)
+    m === nothing && return Minute(0)
+    (m[1] == "-" ? -1 : 1) * Minute(60 * parse(Int, m[2]) + parse(Int, m[3]))
+end
+
 struct BankClock
     now::DateTime
+    offset::Minute          # ahead of UTC, as now
     today::Date
     pastcutoff::Bool
     calendar::BankCalendar
@@ -154,7 +187,8 @@ end
 
 function bankclock(bank::String)::BankClock
     clock = JSON.parse(call("the bank", "GET", bank * "/_mock/state"))["clock"]
-    BankClock(DateTime(first(clock["now"], 19)), Date(clock["date"]), clock["pastCutoff"],
+    BankClock(DateTime(first(clock["now"], 19)), utcoffset(clock["now"]), Date(clock["date"]),
+              clock["pastCutoff"],
               BankCalendar(Set(Date.(clock["holidays"]))))
 end
 
@@ -199,7 +233,7 @@ function position(bank::String, account::String)
     (; balance = interim, currency)
 end
 
-function payments(bank::String, account::String)::Vector{BankPayment}
+function payments(bank::String, account::String, offset::Period = Minute(0))::Vector{BankPayment}
     rows = JSON.parse(call("the bank", "GET", bank * "/_mock/payments"))
     [BankPayment(;
         reference = row["end_to_end_id"],
@@ -211,7 +245,7 @@ function payments(bank::String, account::String)::Vector{BankPayment}
         booked = row["booked_at"] !== nothing,
         returndue = bankdate(row["return_due"]),
         returned = row["returned_at"] !== nothing,
-        received = bankdate(get(row, "received_at", nothing)))
+        received = bankday(get(row, "received_at", nothing), offset))
      for row in rows if row["account_id"] == account]
 end
 
@@ -234,5 +268,5 @@ function snapshot(sap::String, bank::String, account::String)::Snapshot
     Snapshot(; account, currency = booked.currency, now = clock.now, today = clock.today,
              pastcutoff = clock.pastcutoff, calendar = clock.calendar, position = booked.balance,
              items = openitems(sap), cleared = cleareditems(sap, clock.today - Day(31)),
-             payments = payments(bank, account), credits = credits(bank, account))
+             payments = payments(bank, account, clock.offset), credits = credits(bank, account))
 end
